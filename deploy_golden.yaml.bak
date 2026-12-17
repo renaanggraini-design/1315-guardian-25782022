@@ -1,0 +1,89 @@
+---
+- name: Deploy Golden State - Routers
+  hosts: routers
+  gather_facts: false
+  vars_files:
+    - desired_state.yaml
+
+  tasks:
+    - name: Set router hostname (GS-01)
+      cisco.ios.ios_config:
+        lines:
+          - "hostname {{ inventory_hostname }}-{{ npm_xyz }}"
+      notify: Save Running Config
+
+    - name: Configure syslog server (GS-02)
+      cisco.ios.ios_config:
+        lines:
+          - "logging host {{ syslog_server }}"
+      notify: Save Running Config
+
+    - name: Configure critical loopback interface (GS-03)
+      cisco.ios.ios_config:
+        parents: "interface {{ router_policy.loopback.name }}"
+        lines:
+          - "ip address {{ router_policy.loopback.ip }} {{ router_policy.loopback.mask }}"
+      notify: Save Running Config
+
+    - name: Set loopback description (GS-03)
+      cisco.ios.ios_config:
+        parents: "interface {{ router_policy.loopback.name }}"
+        lines:
+
+         - "description {{ router_policy.loopback.description }}"
+      notify: Save Running Config
+
+    - name: Ensure critical loopback is enabled (GS-03)
+      cisco.ios.ios_interfaces:
+        config:
+          - name: "{{ router_policy.loopback.name }}"
+            enabled: true
+        state: merged
+      notify: Save Running Config
+
+    - name: Ensure router management interface uses DHCP
+      cisco.ios.ios_config:
+        parents: "interface {{ mgmt_interface | default('Ethernet0/0') }}"
+        lines:
+          - ip address dhcp
+      notify: Save Running Config
+
+  handlers:
+    - name: Save Running Config
+      cisco.ios.ios_command:
+        commands:
+          - write memory
+
+- name: Deploy Golden State - Switches
+  hosts: switches
+  gather_facts: false
+  vars_files:
+    - desired_state.yaml
+
+  tasks:
+    - name: Set switch hostname (GS-01)
+      cisco.ios.ios_config:
+        lines:
+          - "hostname {{ inventory_hostname }}-{{ npm_xyz }}"
+      notify: Save Running Config
+
+    - name: Configure syslog server (GS-02)
+      cisco.ios.ios_config:
+        lines:
+          - "logging host {{ syslog_server }}"
+      notify: Save Running Config
+
+    - name: Configure critical VLAN (GS-04)
+      cisco.ios.ios_vlans:
+        config:
+          - vlan_id: "{{ switch_policy.critical_vlan.id }}"
+            name: "{{ switch_policy.critical_vlan.name }}"
+            state: active
+        state: merged
+      notify: Save Running Config
+
+  handlers:
+    - name: Save Running Config
+      cisco.ios.ios_command:
+        commands:
+          - write memory
